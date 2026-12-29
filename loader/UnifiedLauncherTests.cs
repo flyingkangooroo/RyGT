@@ -654,6 +654,20 @@ namespace RyGT
                 Check(File.ReadAllText(GameInfo.GT7.IniPath(gt7)).Contains("env=1|SHADGT_VR_COLOR_TEMPERATURE=0"), "VR color: back to the default");
                 tone.Checked = false;
                 Check(File.ReadAllText(told).StartsWith("0 "), "VR color: off again");
+                // FEAT-GT7-1291: each switch writes its own variable, and the next launcher reads it again.
+                Func<LoaderForm, string, System.Windows.Forms.CheckBox> hide = (f, name) =>
+                    (System.Windows.Forms.CheckBox)formPages(f)["Graphics"].Controls.Find(name, true).Single();
+                Check(!hide(form, VrDetail.HideDriver).Checked && !hide(form, VrDetail.HideWheel).Checked, "VR hide: both off at first");
+                hide(form, VrDetail.HideDriver).Checked = true;
+                string hidden = File.ReadAllText(GameInfo.GT7.IniPath(gt7));
+                Check(hidden.Contains("env=1|SHADGT_VR_HIDE_DRIVER=1") && !hidden.Contains("SHADGT_VR_HIDE_WHEEL=1"), "VR hide: the driver alone is saved");
+                hide(form, VrDetail.HideWheel).Checked = true;
+                using (var again = new LoaderForm(GameKind.GT7, gt7))
+                    Check(hide(again, VrDetail.HideDriver).Checked && hide(again, VrDetail.HideWheel).Checked, "VR hide: read again");
+                hide(form, VrDetail.HideDriver).Checked = false;
+                hide(form, VrDetail.HideWheel).Checked = false;
+                hidden = File.ReadAllText(GameInfo.GT7.IniPath(gt7));
+                Check(hidden.Contains("env=1|SHADGT_VR_HIDE_DRIVER=0") && hidden.Contains("env=1|SHADGT_VR_HIDE_WHEEL=0"), "VR hide: off again");
             }
         }
 
