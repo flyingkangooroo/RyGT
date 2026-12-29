@@ -1915,3 +1915,12 @@ With a focus area of 125 % the processor sets the pace in rain, not the card: th
 - **PERF-GT7-1244** (`SHADGT_VR_LIST_PREFETCH`: on, letter `^`): with bindless the recorder asks early for a draw's buffer lists. -2.5 (+-0.3) and -0.9 % (+-0.7) a job, +0.7 and +1.4 % pictures. `SHADGT_FILL_LOCK_SPIN_US` (50, 0: off, letter `,`): it tries again for the watches' lock for that long before it sleeps. -1.4 (+-0.4) and -1.0 % (+-0.5) a job, +0.7 and +0.4 % pictures (measured again with 1246: letter `5` was taken).
 - Seven tracks on the XR-4 with 1244, 20 cars, pictures/s and ms of card / recorder: SUGO in rain 83.8 (8.5 / 11.0), Daytona 83.9 (8.1 / 11.7), Spa 86.7 (8.0 / 10.4), Nürburgring 88.9 (8.7 / 10.0), Le Mans at night 90.7, Monza 91.0, Tokyo 91.1. Where 90 is missed it is the recorder, never the card.
 - Tried without a gain: the walkers' code asked for ahead (1237), a draw's picture records asked for in four steps (1245, reverted), a new usage profile (1242, kept), two recorders on top (+0.2 ms a picture).
+
+## Hiding the driver and the steering wheel (FEAT-GT7-1290)
+
+`SHADGT_VR_HIDE_DRIVER=1` and `SHADGT_VR_HIDE_WHEEL=1`, both off by default, GT7 1.73 only; the code and what the game does are in
+`ryty_vr_cockpit.h`. Only the player's car: the game's objects tell its number. Without either switch nothing in the game is changed.
+The driver is hidden in every view of that car, not only from the seat.
+
+Seen in one race (Suzuka, 12 cars, one car): both gone in both eyes, the others keep theirs. Frame rate at the 90 limit with and without.
+Not tested: other cars, mirrors, shadows, replays, online.

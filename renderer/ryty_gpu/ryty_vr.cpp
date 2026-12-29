@@ -55,6 +55,7 @@
 #include "ryty_gpu/native/entry_hook.h"
 #include "ryty_gpu/native/card_trail.h"
 #include "ryty_gpu/ryty_vr_cards.h"
+#include "ryty_gpu/ryty_vr_cockpit.h"
 #include "ryty_gpu/ryty_vr_color.h"
 #include "ryty_gpu/ryty_vr_even.h"
 #include "ryty_gpu/ryty_vr_fill.h"
@@ -2050,6 +2051,19 @@ private:
                 line += ' ' + std::to_string(each[i]);
             }
             Log("pictures in each second:%s", line.c_str());
+#ifdef RYGT_VR_DEV
+            if (Cockpit::g_steer) {
+                Log("FEAT-GT7-1290: hidden so far: driver %llu, steering wheel %llu times", Cockpit::g_drivers_hidden.load(), Cockpit::g_wheels_hidden.load());
+                Log("FEAT-GT7-1290: calls so far: race cars %llu, race drivers %llu, drivers to draw %llu, interiors posed %llu", Cockpit::g_race_cars.load(),
+                    Cockpit::g_race_drivers.load(), Cockpit::g_draws.load(), Cockpit::g_poses.load());
+                if (static bool told = false; !told && Cockpit::g_joint_seen.load(std::memory_order_acquire)) {
+                    told = true;
+                    std::string joint;
+                    for (const float f : Cockpit::g_joint) joint += fmt::format(" {:.4g}", f);
+                    Log("FEAT-GT7-1290: the wheel's joint:%s", joint.c_str());
+                }
+            }
+#endif
             if (shader_line.find('/') != std::string::npos) {
                 Log("shaders in each second, compiled/from the store/draws left out:%s", shader_line.c_str());
             }
@@ -8582,6 +8596,64 @@ void HookCarPanels(Native::NearCode& code, u8* exe_base) {
     Log("the display's panels: steady %s, log %s", HudSteady::g_on ? "on" : "off", log && HudSteady::g_update ? "on" : "off");
 }
 
+/// FEAT-GT7-1290: the number of the player's car in the race, as the game's own function 0x1d4cbf0 finds it (ryty_sophy.cpp asks that one):
+/// the first car whose bit is set. -1 without a race or a player. The objects can go at any moment, so they are read as another program would.
+s32 PlayerNumber() {
+    static const u64 game = u64(GetModuleHandleW(nullptr)) + Native::kEbootToExe;
+    const auto read = [](u64 at, auto& value) {
+        SIZE_T got = 0;
+        return at >= 0x10000 && ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(at), &value, sizeof(value), &got) && got == sizeof(value);
+    };
+    const auto next = [&](u64& at, u64 offset) { return read(at + offset, at); };
+    u64 race = game + 0x6810688, players = 0;
+    if (!next(race, 0) || !next(race, 0) || !next(race, 0x2560)) return -1;
+    u64 grid = race;
+    s32 cars = 0;
+    if (!next(grid, 0x30) || !read(grid + 0xd0, cars)) return -1;
+    if (!next(race, 0x540) || !next(race, 0x310) || !read(race + 0xc8, players) || !players) return -1;
+    const s32 first = std::countr_zero(players);
+    return first < cars ? first : -1;
+}
+
+/// FEAT-GT7-1290, ryty_vr_cockpit.h: the player's driver and steering wheel are left out.
+void HideCockpitParts(Native::NearCode& code, u8* exe_base) {
+    Cockpit::g_hide_driver = Cockpit::On("SHADGT_VR_HIDE_DRIVER");
+    Cockpit::g_hide_wheel = Cockpit::On("SHADGT_VR_HIDE_WHEEL");
+    if (!Cockpit::g_hide_driver && !Cockpit::g_hide_wheel) return;
+    if (!Is173()) { // addresses and offsets are 1.73's
+        Log("FEAT-GT7-1290: the driver and the steering wheel can only be hidden in GT7 1.73");
+        return;
+    }
+    // push rbp; mov rbp, rsp; push r15; push r14; push r13; push r12; push rbx: all begin so
+    static constexpr std::array<u8, 13> entry{0x55, 0x48, 0x89, 0xe5, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53};
+#ifdef RYGT_VR_DEV
+    Cockpit::g_shown = [] { return Dev("cockpitshown"); };
+#endif
+    const auto hook = [&](u64 at, void* to, const char* name) { return Native::HookEntry(code, exe_base, at, entry, to, name); };
+    Cockpit::g_player_number = &PlayerNumber;
+    // The innermost first: a hook that runs needs what it calls.
+    Cockpit::g_pose = reinterpret_cast<Cockpit::Pose>(hook(0x2273cd0, reinterpret_cast<void*>(&Cockpit::PoseHook), "GT7 interior's pose"));
+    if (Cockpit::g_pose) {
+        Cockpit::g_steer = reinterpret_cast<Cockpit::Steer>(hook(0x1f8b060, reinterpret_cast<void*>(&Cockpit::SteerHook), "GT7 interior's steering"));
+    }
+    if (Cockpit::g_steer && Cockpit::g_hide_driver) {
+        Cockpit::g_driver = reinterpret_cast<Cockpit::Driver>(hook(0x2199050, reinterpret_cast<void*>(&Cockpit::DriverHook), "GT7 driver's drawing"));
+    }
+    if (Cockpit::g_pose) { // a race's own way
+        Cockpit::g_race_car = reinterpret_cast<Cockpit::RaceCar>(hook(0x2179710, reinterpret_cast<void*>(&Cockpit::RaceCarHook), "GT7 race car's update"));
+    }
+    if (Cockpit::g_race_car && Cockpit::g_hide_driver) {
+        Cockpit::g_draw = reinterpret_cast<Cockpit::Draw>(hook(0x217e490, reinterpret_cast<void*>(&Cockpit::DrawHook), "GT7 driver among the things to draw"));
+    }
+    if (Cockpit::g_draw) {
+        Cockpit::g_race_driver = reinterpret_cast<Cockpit::RaceDriver>(hook(0x217e1e0, reinterpret_cast<void*>(&Cockpit::RaceDriverHook), "GT7 race driver's drawing"));
+    }
+    Log("FEAT-GT7-1290: in a race: driver %s, steering wheel %s", Cockpit::g_race_driver ? "hidden" : "shown",
+        Cockpit::g_race_car && Cockpit::g_hide_wheel ? "hidden" : "shown");
+    Log("FEAT-GT7-1290: driver %s, steering wheel %s", Cockpit::g_driver ? "hidden" : "shown",
+        Cockpit::g_steer && Cockpit::g_hide_wheel ? "hidden" : "shown");
+}
+
 void InstallGamePatches(u8* exe_base) {
     if (!Requested() || !Common::IsGt7()) {
         return;
@@ -8672,6 +8744,7 @@ void InstallGamePatches(u8* exe_base) {
         FarTrees(game);
     SkipPasses(code, exe_base, game);
     LeanShadowsAndProbes(code, exe_base, game);
+    HideCockpitParts(code, exe_base);
     LeanEffects(code, exe_base, game);
     CompleteFramesLate(code, exe_base, game);
 #ifdef RYGT_VR_DEV
