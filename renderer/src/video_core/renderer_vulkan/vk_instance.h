@@ -316,6 +316,12 @@ public:
         return vertex_input_dynamic_state;
     }
 
+    /// FIX-SGT-552: whether a shader may declare Float16: shaderFloat16, or AMD's extension
+    /// (AMD-302).
+    bool TakesFloat16Shaders() const {
+        return vk12_features.shaderFloat16 || amd_gpu_shader_half_float;
+    }
+
     /// Returns true when VK_KHR_fragment_shader_barycentric is supported.
     bool IsFragmentShaderBarycentricSupported() const {
         return fragment_shader_barycentric;
@@ -852,6 +858,7 @@ private:
     vk::Queue async_compute_queue{};
     vk::Queue second_queue{}; ///< PERF-SGT-496
     bool custom_border_color{};
+    bool amd_gpu_shader_half_float{}; ///< AMD-302
     bool fragment_shader_barycentric{};
     bool amd_shader_explicit_vertex_parameter{};
     u32 amd_vertex_order{}; ///< AMD-311
@@ -943,6 +950,13 @@ inline u32 TessAttrPad() {
 /// GT7). Whether this GPU's stores say so in their version: NVIDIA's and KosmicKrisp's always had the
 /// barriers and never did, so those stay in use (cache_storage.cpp).
 bool LdsBarriersInStoreVersion();
+
+/// FIX-SGT-554: AMD-307's vertex order check is on.
+bool VertexOrderCheckInStoreVersion();
+
+/// FIX-SGT-552: pixel shaders can't read one vertex's inputs here (NVIDIA before Turing, some
+/// Intel).
+bool NoVertexInputReads();
 
 /// FIX-SGT-145: hand-made pixel shader interpolation (AMD-315) is on by default for Radeon RX 7000
 /// and RX 9000 cards too (RyGT #108: flat, single-colour triangles on GT Sport's grass, asphalt and

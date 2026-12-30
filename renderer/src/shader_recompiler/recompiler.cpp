@@ -634,7 +634,10 @@ IR::Program TranslateProgramBack(FrontendHandle state) {
     if (info.sw_stage == SwStage::Fragment && profile.gpu_interpolation) {
         Shader::Optimization::GpuInterpolationPass(program, runtime_info); // PERF-SGT-547
     }
- #ifndef NDEBUG
+    if (info.sw_stage == SwStage::Fragment && profile.snap_whole_inputs) {
+        Shader::Optimization::SnapWholeInputsPass(program); // FIX-SGT-552
+    }
+#ifndef NDEBUG
     NanTracePass(program, info);
  #endif
     Shader::Optimization::CollectShaderInfoPass(program, profile);

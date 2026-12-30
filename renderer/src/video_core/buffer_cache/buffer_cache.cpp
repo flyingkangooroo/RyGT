@@ -273,7 +273,8 @@ BufferCache::BufferCache(const Vulkan::Instance& instance_, Vulkan::Scheduler& s
 #ifdef RYTY_GPU
     // Native disables the buffer-stage worker and has its own timeline-owned uploads.
     // Keep the old full-size rings available on demand, rather than allocating unused ones.
-    lazy_stage_rings = Vulkan::NativeModeRequested();
+    native_mode = Vulkan::NativeModeRequested();
+    lazy_stage_rings = native_mode;
 #endif
     if (!lazy_stage_rings) {
         GetStreamBuffer();
@@ -1270,7 +1271,8 @@ bool BufferCache::FreshGpuWrite(VAddr start, VAddr end) {
 }
 
 void BufferCache::NoteCpuChange(VAddr address, u64 size) {
-    if (!WriterOrderEnabled()) {
+    // PERF-SGT-557: skip per-page hashing in native mode while BufferCache has no GPU writes.
+    if (!WriterOrderEnabled() || (native_mode && !has_gpu_writes.load(std::memory_order_acquire))) {
         return;
     }
     const u64 seq = NextWriteSeq();
@@ -1288,6 +1290,7 @@ void BufferCache::NoteGpuWriteSeq(VAddr address, u64 size) {
     if (!WriterOrderEnabled() || size == 0) {
         return;
     }
+    has_gpu_writes.store(true, std::memory_order_release); // PERF-SGT-557
     const u64 seq = NextWriteSeq();
     gpu_write_seqs.Subtract(address, size);
     gpu_write_seqs.Add(address, size, seq);

@@ -1931,8 +1931,9 @@ private:
         /// Why the result may change though no picture over the bound ones does (MemoCounters: it
         /// may not).
         Native::MemoCounter unfit = Native::MemoCounters;
-        bool quiet = true; ///< no picture found in its memo had anything pending
-        u64 bound = 0;     ///< the stage's pictures that are in b.sampled now, a bit each
+        bool quiet = true;      ///< no picture found in its memo had anything pending
+        bool strict_gen = false; ///< PERF-SGT-559: a lookup range extended past its picture
+        u64 bound = 0;          ///< the stage's pictures that are in b.sampled now, a bit each
         u64 generation = 0, unmap_generation = 0, sampler_state = 0; ///< as the bind began
     };
     void BindTextures(const Shader::Info& stage, const AmdGpu::Regs& regs,
@@ -3246,6 +3247,7 @@ private:
         u32 frame = 0;         ///< last used (low half)
         u32 capacity = 0;
         u8 images = 0, samplers = 0, entries = 0;
+        bool strict_gen = false; ///< PERF-SGT-559: holds only while registry->Generation() == generation
         // data: the border colour table's address (NoBorder: no sampler reads it), a view or
         // sampler each, the pictures, a heap slot each, the pictures' numbers. One that moves has
         // no view and is none of the pictures; its slot says how many of those come before it.

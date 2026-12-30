@@ -798,7 +798,7 @@ void EmitContext::DefineInputs() {
 
 u32 EmitContext::LastParamOutputLocation() const {
     // AMD-307: the highest location a parameter output of this stage takes (0 if none), using
-    // the same offsets as DefineOutputs. The order check only takes 30/31 when this is below.
+    // the same offsets as DefineOutputs. The order check is only written when this is below it.
     u32 last = 0;
     if (sw_stage == SwStage::Geometry) {
         return info.gs_copy_data.num_attrs > 0 ? info.gs_copy_data.num_attrs - 1 : 0;

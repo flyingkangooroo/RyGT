@@ -72,6 +72,18 @@ bool LdsBarriersInStoreVersion() {
     return g_lds_barriers_in_store_version;
 }
 
+static bool g_no_vertex_input_reads{}; // FIX-SGT-552
+
+bool NoVertexInputReads() {
+    return g_no_vertex_input_reads;
+}
+
+static bool g_vertex_order_check{}; // FIX-SGT-554
+
+bool VertexOrderCheckInStoreVersion() {
+    return g_vertex_order_check;
+}
+
 namespace {
 
 std::vector<vk::PhysicalDevice> EnumeratePhysicalDevices(vk::UniqueInstance& instance) {
@@ -144,7 +156,9 @@ std::string GetReadableVersion(u32 version) {
 // Windows driver offers (gpuinfo.org: RX 580/RX Vega 2.0.283, RX 5700 XT/RX 6800 2.0.353), so a
 // newer card exercises the paths those cards take. It cannot change the hardware's wave size
 // nor the vendor ID.
-enum class SimulatedGpu { None, Gcn, Rdna1, Rdna2 };
+// FIX-SGT-552: pascal: an NVIDIA card before Turing (no barycentrics, stencil export or 16-bit
+// floats).
+enum class SimulatedGpu { None, Gcn, Rdna1, Rdna2, Pascal };
 
 SimulatedGpu GetSimulatedGpu() {
     static const SimulatedGpu simulated = [] {
@@ -158,6 +172,9 @@ SimulatedGpu GetSimulatedGpu() {
         }
         if (name == "rdna2") {
             return SimulatedGpu::Rdna2;
+        }
+        if (name == "pascal") {
+            return SimulatedGpu::Pascal;
         }
         return SimulatedGpu::None;
     }();
@@ -196,6 +213,10 @@ void HideSimulatedExtensions(std::vector<std::string>& extensions) {
         break;
     case SimulatedGpu::Rdna1:
         hidden = {VK_KHR_FRAGMENT_SHADER_BARYCENTRIC_EXTENSION_NAME};
+        break;
+    case SimulatedGpu::Pascal:
+        hidden = {VK_KHR_FRAGMENT_SHADER_BARYCENTRIC_EXTENSION_NAME,
+                  VK_EXT_SHADER_STENCIL_EXPORT_EXTENSION_NAME};
         break;
     default:
         return;
@@ -407,7 +428,14 @@ bool Instance::CreateDevice() {
         VkBool32 maintenance11;
     } maintenance11_features{static_cast<VkStructureType>(1000657000), nullptr, VK_FALSE};
     // AMD-300: the features an older Radeon's driver turns off.
-    if (const auto simulated = GetSimulatedGpu(); simulated != SimulatedGpu::None) {
+    if (GetSimulatedGpu() == SimulatedGpu::Pascal) { // FIX-SGT-552
+        auto& vk12 = feature_chain.get<vk::PhysicalDeviceVulkan12Features>();
+        vk12.shaderFloat16 = vk12.shaderFloat16 && !Simulates("f16");
+        // Reported missing on GTX 1060 and 1080: bindless turns itself off (BindlessHeap::Lacks).
+        vk12.descriptorBindingUniformBufferUpdateAfterBind =
+            vk12.descriptorBindingUniformBufferUpdateAfterBind && !Simulates("ubo");
+        LOG_WARNING(Render_Vulkan, "FIX-SGT-552: simulating an NVIDIA card before Turing");
+    } else if (const auto simulated = GetSimulatedGpu(); simulated != SimulatedGpu::None) {
         auto& vk11 = feature_chain.get<vk::PhysicalDeviceVulkan11Features>();
         auto& vk12 = feature_chain.get<vk::PhysicalDeviceVulkan12Features>();
         vk11.storagePushConstant16 = false;
@@ -444,7 +472,8 @@ bool Instance::CreateDevice() {
     vk12_props = properties_chain.get<vk::PhysicalDeviceVulkan12Properties>();
     vk13_props = properties_chain.get<vk::PhysicalDeviceVulkan13Properties>();
     push_descriptor_props = properties_chain.get<vk::PhysicalDevicePushDescriptorPropertiesKHR>();
-    if (const auto simulated = GetSimulatedGpu(); simulated != SimulatedGpu::None) {
+    if (const auto simulated = GetSimulatedGpu();
+        simulated != SimulatedGpu::None && simulated != SimulatedGpu::Pascal) {
         // AMD-300: before RDNA 3 only compute takes a required subgroup size, and GCN runs 64 only.
         if (Simulates("sub")) {
             vk13_props.requiredSubgroupSizeStages = vk::ShaderStageFlagBits::eCompute;
@@ -835,6 +864,7 @@ bool Instance::CreateDevice() {
         vertex_order_check =
             amd_shader_explicit_vertex_parameter &&
             (order_env ? order_env[0] == '1' : IsAmdLegacyShaderCompiler() && !IsAmdRx90());
+        g_vertex_order_check = vertex_order_check;
         LOG_INFO(Render_Vulkan, "AMD-307: barycentrics from {}, vertex order check {}",
                  amd_shader_explicit_vertex_parameter ? "VK_AMD_shader_explicit_vertex_parameter"
                  : fragment_shader_barycentric        ? "VK_KHR_fragment_shader_barycentric"
@@ -849,7 +879,7 @@ bool Instance::CreateDevice() {
     // AMD-302: translated shaders that use 16-bit floats declare Float16, which needs
     // shaderFloat16 or AMD's half-float extension. RX 400/500 (Polaris) have only the extension.
     if (!feature_chain.get<vk::PhysicalDeviceVulkan12Features>().shaderFloat16) {
-        add_extension(VK_AMD_GPU_SHADER_HALF_FLOAT_EXTENSION_NAME);
+        amd_gpu_shader_half_float = add_extension(VK_AMD_GPU_SHADER_HALF_FLOAT_EXTENSION_NAME);
     }
     nv_framebuffer_mixed_samples = add_extension(VK_NV_FRAMEBUFFER_MIXED_SAMPLES_EXTENSION_NAME);
     amd_mixed_attachment_samples = add_extension(VK_AMD_MIXED_ATTACHMENT_SAMPLES_EXTENSION_NAME);
@@ -1282,6 +1312,19 @@ bool Instance::CreateDevice() {
     }
 #endif
 
+    // FIX-SGT-552: settled before the queues below: GT7's compute queues are on by default with
+    // bindless only.
+    if (Common::BindlessOn()) { // PERF-GTS-533: a game's default now, so any GPU may get here
+        if (const char* const lacks =
+                BindlessHeap::Lacks(
+                    features, feature_chain.get<vk::PhysicalDeviceVulkan12Features>(),
+                    properties.limits, vk12_props)) {
+            LOG_WARNING(Render_Vulkan,
+                        "FEAT-SGT-082: bindless is off, this GPU lacks {}: descriptor sets are used",
+                        lacks);
+            Common::RefuseBindless();
+        }
+    }
     const auto family_properties = physical_device.getQueueFamilyProperties();
 
     if (family_properties.empty()) {
@@ -1400,14 +1443,11 @@ bool Instance::CreateDevice() {
     const auto vk11_features = feature_chain.get<vk::PhysicalDeviceVulkan11Features>();
     vk12_features = feature_chain.get<vk::PhysicalDeviceVulkan12Features>();
     vk13_features = feature_chain.get<vk::PhysicalDeviceVulkan13Features>();
-    if (Common::BindlessOn()) { // PERF-GTS-533: a game's default now, so any GPU may get here
-        if (const char* const lacks =
-                BindlessHeap::Lacks(features, vk12_features, properties.limits, vk12_props)) {
-            LOG_WARNING(Render_Vulkan,
-                        "FEAT-SGT-082: bindless is off, this GPU lacks {}: descriptor sets are used",
-                        lacks);
-            Common::RefuseBindless();
-        }
+    g_no_vertex_input_reads = !fragment_shader_barycentric && !amd_shader_explicit_vertex_parameter;
+    if (g_no_vertex_input_reads || !TakesFloat16Shaders()) {
+        LOG_WARNING(Render_Vulkan, "FIX-SGT-552: this GPU lacks:{}{}",
+                    g_no_vertex_input_reads ? " reads of one vertex's inputs in pixel shaders" : "",
+                    TakesFloat16Shaders() ? "" : " 16-bit floats in shaders");
     }
     vk::StructureChain device_chain = {
         vk::DeviceCreateInfo{

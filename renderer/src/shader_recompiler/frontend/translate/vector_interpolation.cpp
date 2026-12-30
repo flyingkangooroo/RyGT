@@ -58,10 +58,15 @@ void Translator::EmitVectorInterpolation(const GcnInst& inst) {
 // attribute by hand (Profile::manual_interp_mov_only). SHADGT_MANUAL_INTERP_ALL=1: every
 // attribute by hand on AMD too, as before (part of the shader store key).
 void Translator::NoteInterpMovs(std::span<const GcnInst> program) {
-    interp_mov_attrs = 0;
+    interp_mov_attrs = interp_read_attrs = interp_delta_attrs = 0;
     for (const GcnInst& inst : program) {
         if (inst.opcode == Opcode::V_INTERP_MOV_F32 && inst.control.vintrp.attr < 64) {
             interp_mov_attrs |= u64{1} << inst.control.vintrp.attr;
+            if (inst.src[0].code != 2) { // FIX-SGT-552
+                interp_delta_attrs |= u64{1} << inst.control.vintrp.attr;
+            }
+        } else if (inst.opcode == Opcode::V_INTERP_P2_F32 && inst.control.vintrp.attr < 64) {
+            interp_read_attrs |= u64{1} << inst.control.vintrp.attr;
         }
     }
 }
@@ -151,7 +156,17 @@ void Translator::V_INTERP_MOV_F32(const GcnInst& inst) {
         }
         SetDst(inst.dst[0], result);
     } else {
-        interp.primary = Qualifier::Flat;
+        // FIX-SGT-552: an input has one qualifier. One the program also interpolates, or takes the
+        // deltas of (0 above) to do it by hand, was flat whenever this read was translated last:
+        // one value a triangle. 30% of both games' pixel shaders have such an input. It stays
+        // interpolated; what is read raw beside that is mostly the same at all three vertices, and
+        // SnapWholeInputsPass makes a whole number exact again.
+        const u64 bit = attr_index < 64 ? u64{1} << attr_index : 0;
+        if (attr.is_flat || ((interp_read_attrs | interp_delta_attrs) & bit) == 0) {
+            interp.primary = Qualifier::Flat;
+        } else if ((interp_read_attrs & bit) == 0) {
+            interp = {Qualifier::Smooth, Qualifier::None};
+        }
         SetDst(inst.dst[0], ir.GetAttribute(attrib, inst.control.vintrp.chan));
     }
 }

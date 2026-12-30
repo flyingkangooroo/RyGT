@@ -981,6 +981,8 @@ set(GCN_TEST_SOURCES
     test_shader_guards.cpp
     test_joined_pixel_math.cpp
     test_gpu_interpolation.cpp
+    test_older_nvidia.cpp
+    test_order_check_slots.cpp
     test_srt_walker_registry.cpp
     test_seen_plan.cpp
     test_descriptor_guards.cpp

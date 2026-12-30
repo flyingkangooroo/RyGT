@@ -41,11 +41,6 @@ struct VectorIds {
     std::array<Id, 4> ids;
 };
 
-/// AMD-307: locations of the position copies for the vertex order check (Profile::
-/// vertex_order_check); parameters use the locations below them.
-inline constexpr u32 OrderCheckRefLocation = 30;
-inline constexpr u32 OrderCheckVertexLocation = 31;
-
 class EmitContext final : public Sirit::Module {
 public:
     explicit EmitContext(const Profile& profile, const RuntimeInfo& runtime_info, Info& info,

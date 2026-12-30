@@ -199,6 +199,8 @@ u64 RecipeSignature(const Instance& instance, const Shader::Profile& p) {
     // Recipe translation ABI: bump when stored SPIR-V layout or policy changes.
     constexpr u32 TranslationAbiVersion = 3; // FIX-317: six push-offset vectors.
     add(TranslationAbiVersion);
+    if (!p.support_float16)
+        add(552); // FIX-SGT-552: no recipe with 16-bit floats from before
     add(Shader::LaneReadUnbranchEnabled());
     add(props.vendorID);
     for (const auto v : {u64(p.direct_buffers),u64(p.max_viewport_width),u64(p.max_viewport_height),

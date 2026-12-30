@@ -271,6 +271,9 @@ void DataBase::Open() {
                     !(env && *env) && Vulkan::LdsBarriersInStoreVersion()) {
                     parts += ", lds barriers";
                 }
+                if (Vulkan::VertexOrderCheckInStoreVersion()) { // FIX-SGT-554
+                    parts += ", order check at 26";
+                }
                 // PERF-SGT-151: AMD's older compiler interpolates by hand only the attributes
                 // read with V_INTERP_MOV; stores made with every attribute by hand stay apart.
                 if (const char* env = std::getenv("SHADGT_MANUAL_INTERP_ALL");
@@ -338,6 +341,9 @@ void DataBase::Open() {
                 // PERF-SGT-263/264: relaxed float and interpolation by attribute.
                 if (Shader::RelaxedFloat()) {
                     parts += ", relaxed float";
+                }
+                if (Vulkan::NoVertexInputReads()) { // FIX-SGT-552
+                    parts += ", raw inputs interpolated";
                 }
                 if (Shader::JoinedPixelMath()) { // PERF-SGT-548
                     parts += ", joined pixel math";

@@ -276,4 +276,38 @@ void GpuInterpolationPass(IR::Program& program, const RuntimeInfo& runtime_info)
     DeadCodeEliminationPass(program); // the vertices' values: a load of one counts as a read
 }
 
+void SnapWholeInputsPass(IR::Program& program) {
+    // After driveclub-recomp's InterpolatedIntegerPass, which scales the value by 1 + 2^-16. That
+    // makes a whole negative number the next one down when it is floored, so here only a value
+    // within 2^-16 of a whole number, for its size, becomes that number. Zeros and NaNs stay.
+    std::vector<std::pair<IR::Block*, IR::Inst*>> inputs;
+    for (IR::Block* const block : program.blocks) {
+        for (IR::Inst& inst : block->Instructions()) {
+            if (inst.GetOpcode() != IR::Opcode::GetAttribute ||
+                !IR::IsParam(inst.Arg(0).Attribute())) {
+                continue;
+            }
+            const u32 index = u32(inst.Arg(0).Attribute()) - u32(IR::Attribute::Param0);
+            const Qualifier primary = program.info.fs_interpolation[index].primary;
+            std::set<std::pair<IR::Inst*, bool>> seen;
+            if ((primary == Qualifier::Smooth || primary == Qualifier::NoPerspective) &&
+                NeedsExactValue(&inst, false, seen)) {
+                inputs.emplace_back(block, &inst);
+            }
+        }
+    }
+    for (const auto& [block, inst] : inputs) {
+        const std::vector<IR::Use> uses(inst->Uses().begin(), inst->Uses().end());
+        IR::IREmitter ir{*block, std::next(IR::Block::InstructionList::s_iterator_to(*inst))};
+        const IR::F32 value{inst};
+        const IR::F32 whole{ir.FPRoundEven(value)};
+        const IR::F32 off{ir.FPAbs(IR::F32{ir.FPSub(value, whole)})};
+        const IR::F32 allowed{ir.FPMul(IR::F32{ir.FPAbs(whole)}, ir.Imm32(1.0f / 65536.0f))};
+        const IR::Value snapped = ir.Select(ir.FPLessThanEqual(off, allowed), whole, value);
+        for (const auto& [user, operand] : uses) {
+            user->SetArg(operand, snapped);
+        }
+    }
+}
+
 } // namespace Shader::Optimization
