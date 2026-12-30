@@ -11,8 +11,8 @@
 
 #include "common/types.h"
 
-/// FEAT-GT7-1290 (SHADGT_VR_HIDE_DRIVER=1, SHADGT_VR_HIDE_WHEEL=1, both off by default, GT7 1.73): the player's driver and steering wheel
-/// are left out in the headset, for those who see their own.
+/// FEAT-GT7-1290 (SHADGT_GT7_HIDE_DRIVER=1, SHADGT_GT7_HIDE_WHEEL=1, both off by default, GT7 1.73): the player's driver and steering wheel
+/// are left out, in a headset and on a monitor, for those who have their own in front of them.
 ///
 /// The driver: each car's update (0x1ea0000) hands the driver's drawing (0x2199050) whether to show them, the game's own switch
 /// (script command setDriverVisibility). The wheel has no such switch, but it is a joint of its own in the car's interior: 0x2273cd0 turns

@@ -8615,10 +8615,10 @@ s32 PlayerNumber() {
     return first < cars ? first : -1;
 }
 
-/// FEAT-GT7-1290, ryty_vr_cockpit.h: the player's driver and steering wheel are left out.
+/// FEAT-GT7-1290, ryty_vr_cockpit.h: the player's driver and steering wheel are left out, with a headset and without one.
 void HideCockpitParts(Native::NearCode& code, u8* exe_base) {
-    Cockpit::g_hide_driver = Cockpit::On("SHADGT_VR_HIDE_DRIVER");
-    Cockpit::g_hide_wheel = Cockpit::On("SHADGT_VR_HIDE_WHEEL");
+    Cockpit::g_hide_driver = Cockpit::On("SHADGT_GT7_HIDE_DRIVER");
+    Cockpit::g_hide_wheel = Cockpit::On("SHADGT_GT7_HIDE_WHEEL");
     if (!Cockpit::g_hide_driver && !Cockpit::g_hide_wheel) return;
     if (!Is173()) { // addresses and offsets are 1.73's
         Log("FEAT-GT7-1290: the driver and the steering wheel can only be hidden in GT7 1.73");
@@ -8655,10 +8655,15 @@ void HideCockpitParts(Native::NearCode& code, u8* exe_base) {
 }
 
 void InstallGamePatches(u8* exe_base) {
-    if (!Requested() || !Common::IsGt7()) {
+    if (!Common::IsGt7()) {
         return;
     }
     u8* const game = exe_base + Native::kEbootToExe;
+    if (!Requested()) { // on a monitor: only what does not need a headset
+        static Native::NearCode flat{exe_base};
+        if (Places::Detect(game) != Places::Update::None) HideCockpitParts(flat, exe_base);
+        return;
+    }
     if (Places::Detect(game) == Places::Update::None) {
         Log("neither GT7 1.71 nor 1.73: VR is off");
         return;

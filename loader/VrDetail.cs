@@ -22,9 +22,6 @@ namespace RyGT
         /// FEAT-GT7-1191: 0 leaves the game's window black while the headset runs. 1 and more show it.
         public const string Monitor = "SHADGT_VR_MONITOR_EVERY";
         public static bool ReadMonitor(IEnumerable<EnvVar> env) { return Read(env, Monitor, 1) != 0; }
-        /// FEAT-GT7-1291: 1 leaves the player's own driver or steering wheel out in the headset (FEAT-GT7-1290, GT7 1.73).
-        public const string HideDriver = "SHADGT_VR_HIDE_DRIVER", HideWheel = "SHADGT_VR_HIDE_WHEEL";
-        public static bool ReadHidden(IEnumerable<EnvVar> env, string name) { return Read(env, name, 0) == 1; }
         /// FEAT-GT7-1196: 1 hands the pictures over through Direct3D 11, which other programs' overlays need.
         public const string Direct3D = "SHADGT_VR_DIRECT3D";
         /// The lines of its list: 0 and 1.
@@ -232,12 +229,6 @@ namespace RyGT
             vr.Controls.Add(new SettingRow("Send pictures to the headset with", api) { NoLine = true });
             vr.Controls.Add(Hint("Vulkan is the default. Most overlays require Direct3D. " +
                                  "The game itself is drawn the same way with both. OpenXR Toolkit is kept out of GT7 with Direct3D 11. Takes effect when the game starts."));
-            var hideDriver = new ToggleRow { Name = VrDetail.HideDriver, Text = "Hide driver", NoLine = true, AccessibleName = "Hide driver in VR" };
-            vr.Controls.Add(hideDriver);
-            var hideWheel = new ToggleRow { Name = VrDetail.HideWheel, Text = "Hide steering wheel", NoLine = true, AccessibleName = "Hide steering wheel in VR" };
-            vr.Controls.Add(hideWheel);
-            vr.Controls.Add(Hint("Leaves out the driver's body and hands, or the steering wheel, in your own car. The other cars keep theirs. " +
-                                 "Used in the headset only, with GT7 1.73. Takes effect when the game starts."));
             var fill = new DarkComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 230, FlatStyle = FlatStyle.Flat, AccessibleName = "Fill in missing pictures in VR" };
             vr.Controls.Add(new SettingRow("Fill in missing pictures", fill) { NoLine = true });
             vr.Controls.Add(Hint("Smoother motion when the game is slower than the headset: when it is late with a picture, the headset gets a made-up one. " +
@@ -310,8 +301,6 @@ namespace RyGT
                 {
                     var env = SettingsOf(GameKind.GT7).Env;
                     monitor.Checked = VrDetail.ReadMonitor(env);
-                    hideDriver.Checked = VrDetail.ReadHidden(env, VrDetail.HideDriver);
-                    hideWheel.Checked = VrDetail.ReadHidden(env, VrDetail.HideWheel);
                     color.Checked = VrColor.IsOn(env);
                     for (int i = 0; i < colors.Length; ++i)
                     {
@@ -398,8 +387,6 @@ namespace RyGT
             }
             colorStandard.Click += delegate { writeColor(env => { foreach (var one in VrColor.Settings) VrDetail.Write(env, one.Name, one.Text(one.Standard)); }); };
             monitor.CheckedChanged += delegate { write(VrDetail.Monitor, monitor.Checked ? "1" : "0"); };
-            hideDriver.CheckedChanged += delegate { write(VrDetail.HideDriver, hideDriver.Checked ? "1" : "0"); };
-            hideWheel.CheckedChanged += delegate { write(VrDetail.HideWheel, hideWheel.Checked ? "1" : "0"); };
             api.SelectedIndexChanged += delegate { if (api.SelectedIndex >= 0) write(VrDetail.Direct3D, api.SelectedIndex == 1 ? "1" : "0"); };
             fill.SelectedIndexChanged += delegate { if (fill.SelectedIndex >= 0) write(VrDetail.Fill, fillValues[fill.SelectedIndex]); };
             foveated.CheckedChanged += delegate { writeFocus(env => { if (foveated.Checked) VrDetail.Write(env, VrFocus.On, "1"); else env.RemoveAll(e => e.Name == VrFocus.On); }); };

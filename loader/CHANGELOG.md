@@ -9,7 +9,7 @@ release here and `Version.cs` disagree.
 
 ## Unreleased
 
-* FEAT-GT7-1291: "Hide driver" and "Hide steering wheel" are switches in GT7's VR headset section (`SHADGT_VR_HIDE_DRIVER`, `SHADGT_VR_HIDE_WHEEL`), both off by default.
+* FEAT-GT7-1291: "Hide driver" and "Hide steering wheel" are switches on GT7's Graphics page (`SHADGT_GT7_HIDE_DRIVER`, `SHADGT_GT7_HIDE_WHEEL`), on the monitor and in VR, both off by default.
 * FEAT-GT7-1284: "Foveated rendering" is a switch in GT7's VR headset section (`SHADGT_VR_FOCUS`); it was on the Advanced page only.
 * FEAT-GT7-1283: GT7's VR headset section has color correction: brightness, contrast, gamma, saturation, temperature and tint (`SHADGT_VR_COLOR`).
   The sliders also work while the game runs.
